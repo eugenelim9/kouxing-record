@@ -1,0 +1,31 @@
+{
+  "_comment": "Which parts of docs/m0-stimuli.json each visit records. One round per visit; a round is shown only if its id is in 'enabled'. repeats: a number, or \"rest\" = the file's repeats for that role minus earlier rounds. group/condition '*' = all.",
+  "enabled": ["r1"],
+  "rounds": [
+    {
+      "id": "r1",
+      "native": [
+        { "group": "tone", "condition": "normal", "repeats": 1 },
+        { "group": "sibilant", "condition": "normal", "repeats": 1 },
+        { "group": "sibilant", "condition": "exaggerated", "repeats": 1 }
+      ],
+      "learner": [
+        { "group": "tone", "condition": "normal", "repeats": 2 },
+        { "group": "sibilant", "condition": "normal", "repeats": 2 },
+        { "group": "sibilant", "condition": "exaggerated", "repeats": 1 }
+      ]
+    },
+    {
+      "id": "r2",
+      "native": [
+        { "group": "*", "condition": "normal", "repeats": "rest" },
+        { "group": "*", "condition": "exaggerated", "repeats": "rest" }
+      ],
+      "learner": [
+        { "group": "*", "condition": "normal", "repeats": "rest" },
+        { "group": "*", "condition": "exaggerated", "repeats": "rest" },
+        { "group": "*", "condition": "elicited_error", "repeats": "rest" }
+      ]
+    }
+  ]
+}
