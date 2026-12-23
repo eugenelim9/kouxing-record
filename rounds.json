@@ -1,6 +1,6 @@
 {
-  "_comment": "Which parts of docs/m0-stimuli.json each visit records. One round per visit; a round is shown only if its id is in 'enabled'. repeats: a number, or \"rest\" = the file's repeats for that role minus earlier rounds. group/condition '*' = all.",
-  "enabled": ["r1"],
+  "_comment": "Which parts of docs/m0-stimuli.json each visit records. Rounds run back to back in 'enabled' order; judging (natives) comes after all of them. repeats: a number, or \"rest\" = the file's repeats for that role minus earlier rounds. group/condition '*' = all. order 'fixed' = file order (no shuffle). folder = upload folder (must match r[0-9]{1,2} in supabase/setup.sql; defaults to id).",
+  "enabled": ["r1", "a1", "a2"],
   "rounds": [
     {
       "id": "r1",
@@ -14,6 +14,18 @@
         { "group": "sibilant", "condition": "normal", "repeats": 2 },
         { "group": "sibilant", "condition": "exaggerated", "repeats": 1 }
       ]
+    },
+    {
+      "id": "a1",
+      "folder": "r50",
+      "native": [{ "group": "alphabet", "condition": "normal", "repeats": 1, "order": "fixed" }],
+      "learner": [{ "group": "alphabet", "condition": "normal", "repeats": 1, "order": "fixed" }]
+    },
+    {
+      "id": "a2",
+      "folder": "r51",
+      "native": [{ "group": "alphabet_tone", "condition": "normal", "repeats": 1, "order": "fixed" }],
+      "learner": [{ "group": "alphabet_tone", "condition": "normal", "repeats": 1, "order": "fixed" }]
     },
     {
       "id": "r2",

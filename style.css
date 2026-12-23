@@ -26,14 +26,34 @@ button:disabled { opacity: .4; }
 .bar { flex: 1; height: 8px; background: #e0e0e5; border-radius: 4px; overflow: hidden; }
 #bar-fill { height: 100%; width: 0; background: var(--acc); transition: width .3s; }
 .rec { text-align: center; }
-.cond { visibility: hidden; margin: 10px 0 0; padding: 8px; border-radius: 12px; background: #fff3d6; font-size: 16px; }
+.note { background: #fff3d6; border-radius: 12px; padding: 8px 12px; font-size: 15px; }
+.total { font-weight: 600; }
+/* record screen: everything fits one phone screen (no scrolling), big mirrored preview */
+body[data-screen="record"] main { padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); min-height: 0; height: 100vh; height: 100dvh; }
+section.rec { display: flex; flex-direction: column; height: 100%; }
+.stage { position: relative; flex: none; height: 40vh; height: 40dvh; margin-top: 6px; border-radius: 14px; overflow: hidden; background: #000; }
+.stage.novideo { height: 14vh; height: 14dvh; background: transparent; }
+video#live { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 55%; transform: scaleX(-1); background: #000; }
+.cond { visibility: hidden; position: absolute; left: 8px; right: 8px; top: 8px; padding: 6px 8px; border-radius: 12px; background: rgba(255,243,214,.94); font-size: 15px; line-height: 1.3; }
 .cond.on { visibility: visible; }
-video#live { width: 128px; height: 96px; object-fit: cover; border-radius: 12px; transform: scaleX(-1); margin-top: 10px; background: #000; }
-.word { margin: 6vh 0 2vh; }
-.hanzi { font-size: 112px; line-height: 1.1; font-weight: 600; }
-.pinyin { font-size: 34px; color: var(--muted); }
-.sayas { font-size: 22px; color: #b35c00; min-height: 1em; }
-.status { font-size: 40px; font-weight: 700; min-height: 1.6em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.status { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: 92%; padding: 2px 16px; border-radius: 14px; font-size: 34px; font-weight: 700; line-height: 1.25; color: var(--muted); font-variant-numeric: tabular-nums; background: rgba(255,255,255,.88); white-space: nowrap; }
+.status:empty { display: none; }
+.status .en { font-size: .45em; }
+.status.paused { font-size: 22px; }
+.word { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+.hanzi { font-size: 112px; font-size: min(112px, 13vh); line-height: 1.1; font-weight: 600; }
+.hanzi.alpha { font-family: "Helvetica Neue", Arial, sans-serif; font-size: min(150px, 16vh); letter-spacing: .02em; }
+.hanzi.alpha.tones { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: min(72px, 9vh); line-height: 1.15; letter-spacing: 0; }
+.hanzi.alpha.tones .tn { border-radius: 14px; padding: 2px 4px; transition: background .08s, color .08s; }
+.hanzi.alpha.tones .tn.on { background: var(--acc); color: #fff; }
+.pinyin { font-size: 34px; font-size: min(34px, 5vh); color: var(--muted); line-height: 1.3; }
+.sayas { font-size: 22px; font-size: min(22px, 3vh); color: #b35c00; min-height: 1em; line-height: 1.3; }
+.ctl { flex: none; margin-top: 6px; }
+.ctl button { min-height: 64px; }
+.go { flex: 2; font-size: 26px; font-weight: 700; background: #3a3a3c; color: #fff; }
+.go.paused { background: var(--acc); }
+.go .en { font-size: .55em; }
+.rec .up { flex: none; margin: 4px 0 0; min-height: 1.2em; font-size: 12px; line-height: 1.2; }
 .status.rec { color: var(--rec); }
 .status.rec .en { color: var(--rec); }
 .status.saved { color: var(--acc); }
@@ -54,3 +74,12 @@ body[data-rec="rec"] main { background: #ffe5e7; }
 .wechat h1 { font-size: 30px; }
 .wechat .big { font-size: 24px; }
 .wechat b { color: #ffd60a; }
+/* face outline over the preview (B7) */
+.oval { position: absolute; border: 3px dashed rgba(255,255,255,.85); border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.28); pointer-events: none; transition: border-color .15s; }
+.oval.ok { border: 4px solid #22c55e; }
+.oval.guide { border-style: solid; border-color: rgba(255,255,255,.6); }
+.facehint { position: absolute; left: 0; right: 0; top: 6px; text-align: center; color: #fff; font-size: 15px; line-height: 1.2; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.facehint .en { display: block; color: #e5e7eb; font-size: 12px; }
+.facehint.ok { color: #86efac; }
+.anyway { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; border: 0; background: #fff; color: #111; font-size: 14px; }
+.go:disabled { opacity: .45; }
