@@ -11,7 +11,8 @@ export const T = {
   fricHf: 0.55,          // share of power above 2.5 kHz for a hiss frame
   voicedLow: 0.35,       // share of power below 1 kHz for a vowel frame
   minNoiseMs: 15,        // shorter than this: no hiss found
-  jMaxMs: 100, qMinMs: 130,         // PROVISIONAL: j <= 100 ms noise before the vowel; q >= 130; between -> unsure
+  jOkMs: 100, jWrongMs: 130,        // PROVISIONAL noise before the vowel, chosen per target so a native take is rarely marked wrong
+  qOkMs: 110, qWrongMs: 60,         // (2,297 j / 1,321 q AISHELL-3 takes, docs/research/scorer-v1.md); between -> unsure
   minCogFrames: 3,       // spectral estimate needs this many hiss frames
   calMinGapHz: 700,      // user's s and sh must differ this much to calibrate
   band: { shMax: 0.30, tLo: 0.42, tHi: 0.85, sMin: 0.92 }, // position between user's sh (0) and s (1); native x ~0.65 [24]
@@ -108,10 +109,11 @@ export function tonguePlace(cog, cal) {
 }
 
 /** Aspiration (heard): hiss length before the vowel. Needs a vowel to measure. */
-export function aspiration(take) {
+export function aspiration(take, sound = 'j') {
   if (!take || take.quality !== 'ok' || !take.voiced || !Number.isFinite(take.noiseMs)) return { verdict: 'unsure', ms: null };
   const ms = take.noiseMs;
-  return { verdict: ms <= T.jMaxMs ? 'unaspirated' : ms >= T.qMinMs ? 'aspirated' : 'unsure', ms };
+  const short = sound === 'q' ? T.qWrongMs : T.jOkMs, long = sound === 'q' ? T.qOkMs : T.jWrongMs;
+  return { verdict: ms <= short ? 'unaspirated' : ms >= long ? 'aspirated' : 'unsure', ms };
 }
 
 /** Lips and jaw (seen by camera) vs the user's own relaxed face. m = {width, rounding, opening} (IOD-normalised). */
@@ -140,7 +142,7 @@ export function decide(target, take, lips, cal) {
   }
   // 1. aspiration (heard)
   if (S.aspirated !== null) {
-    const a = aspiration(take), want = S.aspirated ? 'aspirated' : 'unaspirated';
+    const a = aspiration(take, target), want = S.aspirated ? 'aspirated' : 'unaspirated';
     est.puff = a.verdict === 'unsure' ? null : a.verdict === 'aspirated';
     if (a.verdict === 'unsure') {
       unsure.push('the puff of air'); items.push({ text: `Puff of air: not sure (${a.ms ?? '?'} ms of hiss before the vowel is in between).`, tag: TAG.HEARD });
@@ -152,7 +154,7 @@ export function decide(target, take, lips, cal) {
     }
   }
   // 2. manner for x (heard): an abrupt start sounds like q/ch
-  if (!S.affricate && Number.isFinite(take.riseMs) && take.riseMs < 10 && take.noiseMs < T.qMinMs) {
+  if (!S.affricate && Number.isFinite(take.riseMs) && take.riseMs < 10 && take.noiseMs < T.qOkMs) {
     fixes.push({ text: 'Start smoothly: let the hiss fade in like steam, with no tap of the tongue at the start (that makes it q).', tag: TAG.HEARD });
   }
   // 3. tongue place (estimated from your sound)
