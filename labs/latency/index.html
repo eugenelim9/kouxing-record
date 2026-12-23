@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone latency self-test</title>
+<style>
+  body { font: 16px/1.45 system-ui, sans-serif; margin: 0; padding: 16px; max-width: 640px; color: #111; background: #fafafa; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 14px; color: #555; font-size: 14px; }
+  fieldset { border: 1px solid #ddd; border-radius: 8px; margin: 0 0 12px; padding: 10px 12px; background: #fff; }
+  legend { font-weight: 600; font-size: 14px; }
+  label { margin-right: 12px; font-size: 15px; white-space: nowrap; }
+  button { font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid #222; background: #222; color: #fff; margin: 4px 6px 4px 0; }
+  button.alt { background: #fff; color: #222; }
+  button:disabled { opacity: .4; }
+  #big { font-size: 34px; font-weight: 700; margin: 6px 0 0; }
+  #status { color: #555; min-height: 1.4em; }
+  pre { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 10px; white-space: pre-wrap; font-size: 12.5px; }
+  ol { padding-left: 20px; font-size: 14px; color: #333; }
+  video { width: 96px; height: 72px; background: #000; border-radius: 6px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<h1>Phone latency self-test</h1>
+<p class="sub">Measures the real sound loop on this phone: from the moment the page plays a click until the microphone hears it. Nothing is uploaded.</p>
+
+<fieldset>
+  <legend>What is playing the sound?</legend>
+  <label><input type="radio" name="route" value="speaker" checked> Phone speaker</label>
+  <label><input type="radio" name="route" value="wired"> Wired earbuds</label>
+  <label><input type="radio" name="route" value="bluetooth"> Bluetooth earbuds</label>
+  <ol>
+    <li>Quiet room. Volume about 70%.</li>
+    <li>Speaker: lay the phone on a table. Earbuds: hold one earbud against the bottom edge of the phone (where the mic is), or next to the earbud's own mic.</li>
+    <li>Press <b>Measure</b> and stay silent for about 8 seconds. Then press <b>Copy results</b> and send them.</li>
+  </ol>
+  <label><input type="checkbox" id="proc"> Voice processing on (echo cancel, noise suppression) - leave off for the fastest path</label>
+</fieldset>
+
+<button id="go">Measure</button>
+<button id="cam" class="alt">Camera frame rate</button>
+<button id="dig" class="alt">Digital check</button>
+<button id="copy" class="alt" disabled>Copy results</button>
+<div id="big"></div>
+<div id="status">Ready.</div>
+<video id="v" playsinline muted hidden></video>
+<pre id="out"></pre>
+
+<script>
+'use strict';
+// One AudioWorklet both plays the click and records the microphone on the same sample clock, so
+// (frame the click comes back in) - (frame it was played in) = true round trip, whatever the browser reports.
+const WORKLET = `
+class RT extends AudioWorkletProcessor {
+  constructor() { super(); this.jobs = []; this.port.onmessage = (e) => {
+    const d = e.data; const start = currentFrame + Math.round(d.leadS * sampleRate);
+    this.jobs.push({ id: d.id, tpl: d.tpl, start, rec: new Float32Array(Math.round(d.capS * sampleRate)) });
+  }; }
+  process(inputs, outputs) {
+    const out = outputs[0][0]; const inp = inputs[0] && inputs[0][0];
+    if (out) out.fill(0);
+    for (let j = this.jobs.length - 1; j >= 0; j--) {
+      const k = this.jobs[j];
+      for (let i = 0; i < 128; i++) {
+        const t = currentFrame + i - k.start;
+        if (t < 0) continue;
+        if (out && t < k.tpl.length) out[i] += k.tpl[t];
+        if (t < k.rec.length) k.rec[t] = inp ? inp[i] : 0;
+      }
+      if (currentFrame + 128 - k.start >= k.rec.length) { this.port.postMessage({ id: k.id, rec: k.rec }, [k.rec.buffer]); this.jobs.splice(j, 1); }
+    }
+    return true;
+  }
+}
+registerProcessor('rt', RT);`;
+
+const $ = (id) => document.getElementById(id);
+const state = { results: {} };
+const log = (s) => { $('status').textContent = s; };
+const show = () => { $('out').textContent = JSON.stringify(state.results, null, 1); $('copy').disabled = false; };
+
+function chirp(sr) { // 6 ms Hann-windowed linear chirp 1-7 kHz: sharp matched-filter peak, survives phone high-pass filters
+  const n = Math.round(0.006 * sr), f0 = 1000, f1 = 7000, T = n / sr, tpl = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const t = i / sr; tpl[i] = 0.8 * Math.sin(2 * Math.PI * (f0 * t + (f1 - f0) * t * t / (2 * T))) * 0.5 * (1 - Math.cos(2 * Math.PI * i / (n - 1))); }
+  return tpl;
+}
+
+// Matched filter. Returns lag (frames) only if the peak is clearly a click, else null.
+function detect(rec, tpl, sr) {
+  const n = rec.length - tpl.length, c = new Float32Array(n);
+  for (let l = 0; l < n; l++) { let s = 0; for (let i = 0; i < tpl.length; i++) s += rec[l + i] * tpl[i]; c[l] = Math.abs(s); }
+  let p = 0; for (let l = 1; l < n; l++) if (c[l] > c[p]) p = l;
+  const guard = Math.round(0.003 * sr); let ss = 0, cnt = 0, second = 0;
+  for (let l = 0; l < n; l++) { if (Math.abs(l - p) <= guard) continue; ss += c[l] * c[l]; cnt++; if (c[l] > second) second = c[l]; }
+  const rms = Math.sqrt(ss / Math.max(cnt, 1)) || 1e-12;
+  const snr = c[p] / rms, uniq = c[p] / (second || 1e-12);
+  return { lag: (snr >= 12 && uniq >= 1.5 && c[p] > 1e-4) ? p : null, snr: +snr.toFixed(1), uniq: +uniq.toFixed(2) };
+}
+
+async function makeCtx() {
+  let ctx; try { ctx = new AudioContext({ latencyHint: 0 }); } catch (e) { ctx = new AudioContext({ latencyHint: 'interactive' }); }
+  const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
+  await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+  const node = new AudioWorkletNode(ctx, 'rt', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers' });
+  if (ctx.state !== 'running') await ctx.resume();
+  return { ctx, node };
+}
+
+function trials(ctx, node, n, capS) {
+  const tpl = chirp(ctx.sampleRate); const pending = new Map();
+  node.port.onmessage = (e) => { const r = pending.get(e.data.id); if (r) { pending.delete(e.data.id); r(e.data.rec); } };
+  const one = (id) => new Promise((res) => { pending.set(id, res); node.port.postMessage({ id, tpl, leadS: 0.15, capS }); });
+  return (async () => {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      log(`Click ${i + 1} of ${n}...`);
+      const rec = await one(i); const d = detect(rec, tpl, ctx.sampleRate);
+      out.push({ ms: d.lag === null ? null : +(1000 * d.lag / ctx.sampleRate).toFixed(2), snr: d.snr, uniq: d.uniq });
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    return out;
+  })();
+}
+
+function summarise(list) {
+  const ok = list.map((t) => t.ms).filter((x) => x !== null).sort((a, b) => a - b);
+  if (ok.length < Math.ceil(list.length / 2)) return { verdict: 'no clear click heard: no number reported', valid: ok.length, of: list.length };
+  const med = ok[Math.floor(ok.length / 2)], spread = +(ok[ok.length - 1] - ok[0]).toFixed(2);
+  return { round_trip_ms_median: med, min_ms: ok[0], max_ms: ok[ok.length - 1], spread_ms: spread, valid: ok.length, of: list.length, verdict: spread > 20 ? 'unstable (spread > 20 ms)' : 'ok' };
+}
+
+async function measure() {
+  $('go').disabled = true; $('big').textContent = '';
+  const route = document.querySelector('input[name=route]:checked').value; const proc = $('proc').checked;
+  let stream, ctx;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: proc, noiseSuppression: proc, autoGainControl: proc, latency: 0 } });
+    const m = await makeCtx(); ctx = m.ctx;
+    const src = ctx.createMediaStreamSource(stream); src.connect(m.node); m.node.connect(ctx.destination);
+    await new Promise((r) => setTimeout(r, 400)); // let the routes settle
+    const list = await trials(ctx, m.node, 10, 1.2);
+    const s = summarise(list); const tr = stream.getAudioTracks()[0]; const st = tr.getSettings();
+    state.results[`audio_${route}${proc ? '_proc' : ''}`] = { ...s, trials: list.map((t) => t.ms), sampleRate: ctx.sampleRate,
+      claimed: { baseLatency_ms: ctx.baseLatency != null ? +(ctx.baseLatency * 1000).toFixed(1) : 'n/a', outputLatency_ms: ctx.outputLatency != null ? +(ctx.outputLatency * 1000).toFixed(1) : 'n/a', trackLatency_ms: st.latency != null ? +(st.latency * 1000).toFixed(1) : 'n/a' },
+      mic: tr.label || '(unnamed)' };
+    $('big').textContent = s.round_trip_ms_median != null ? `${s.round_trip_ms_median} ms` : 'No clear click';
+    log(s.round_trip_ms_median != null ? `Round trip, ${route}. Lower is better; under 30 ms feels like your own voice.` : 'The mic did not clearly hear the clicks. Turn the volume up, move closer, and try again.');
+  } catch (e) { log('Error: ' + e.message); state.results.error = String(e.message || e); }
+  finally { if (stream) stream.getTracks().forEach((t) => t.stop()); if (ctx) ctx.close(); $('go').disabled = false; meta(); show(); }
+}
+
+// Same pipeline through a known internal delay: proves the measuring maths on this device. No mic needed.
+// An internal Web Audio loop always adds one 128-frame block, so expected = set delay + 128 frames.
+async function digital(delaysMs = [10, 50, 200]) {
+  const out = [];
+  for (const d of delaysMs) {
+    const { ctx, node } = await makeCtx(); const dl = ctx.createDelay(1); dl.delayTime.value = d / 1000;
+    const g = ctx.createGain(); g.gain.value = 0; node.connect(dl); dl.connect(node); node.connect(g); g.connect(ctx.destination);
+    const list = await trials(ctx, node, 3, 0.5); const s = summarise(list);
+    out.push({ set_ms: d, expected_ms: +(d + 128000 / ctx.sampleRate).toFixed(2), read_ms: s.round_trip_ms_median ?? null, spread_ms: s.spread_ms ?? null, sampleRate: ctx.sampleRate }); ctx.close();
+  }
+  state.results.digital_check = out; meta(); show(); log('Digital check done.'); return out;
+}
+
+async function camera() {
+  let stream; try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', frameRate: { ideal: 60 }, width: { ideal: 640 }, height: { ideal: 480 } } });
+    const v = $('v'); v.hidden = false; v.srcObject = stream; await v.play();
+    const st = stream.getVideoTracks()[0].getSettings(); let frames = 0, t0 = 0, last = 0;
+    log('Measuring camera for 3 seconds...');
+    if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
+      await new Promise((res) => { const cb = (now, md) => { if (!t0) t0 = now; frames++; last = now; if (now - t0 < 3000) v.requestVideoFrameCallback(cb); else res(); }; v.requestVideoFrameCallback(cb); });
+    }
+    const fps = frames > 1 ? +((frames - 1) * 1000 / (last - t0)).toFixed(1) : null;
+    state.results.camera_front = { delivered_fps: fps, requested_fps: 60, settings_fps: st.frameRate ?? 'n/a', size: `${st.width}x${st.height}` };
+    log(`Camera delivers about ${fps} frames per second.`);
+  } catch (e) { state.results.camera_front = { error: String(e.message || e) }; log('Camera error: ' + e.message); }
+  finally { if (stream) stream.getTracks().forEach((t) => t.stop()); $('v').hidden = true; meta(); show(); }
+}
+
+async function meta() {
+  const gpu = navigator.gpu ? await navigator.gpu.requestAdapter().then((a) => a ? ((a.info && (a.info.vendor + ' ' + a.info.architecture)) || 'adapter ok') : 'no adapter').catch(() => 'error') : 'not available';
+  state.results.device = { ua: navigator.userAgent, webgpu: gpu, time: new Date().toISOString() };
+}
+
+$('go').onclick = measure; $('dig').onclick = () => digital(); $('cam').onclick = camera;
+$('copy').onclick = async () => { const t = JSON.stringify(state.results); try { await navigator.clipboard.writeText(t); log('Copied.'); } catch (e) { log('Copy failed: select the text below.'); } };
+window.__lat = { measure, digital, camera, state, detect, chirp };
+</script>
+</body>
+</html>
