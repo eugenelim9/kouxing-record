@@ -4,14 +4,14 @@
 
 export const TAG = { CAMERA: 'seen by camera', HEARD: 'heard', EST: 'estimated from your sound' };
 
-// Starting points (calibrate). Mandarin unaspirated affricate noise is short, aspirated long [LZ03, DM07].
+// Starting points (calibrate). Affricate noise includes the frication: native j ~66-92 ms, q ~160-185 ms (docs/review-lesson1.md, small n).
 export const T = {
   minSnrDb: 15,          // loudest noise frame above the take's own floor
   speechDb: 12,          // onset: frame this far above floor
   fricHf: 0.55,          // share of power above 2.5 kHz for a hiss frame
   voicedLow: 0.35,       // share of power below 1 kHz for a vowel frame
   minNoiseMs: 15,        // shorter than this: no hiss found
-  jMaxMs: 75, qMinMs: 110,          // j <= 75 ms noise before the vowel; q >= 110; between -> unsure
+  jMaxMs: 100, qMinMs: 130,         // PROVISIONAL: j <= 100 ms noise before the vowel; q >= 130; between -> unsure
   minCogFrames: 3,       // spectral estimate needs this many hiss frames
   calMinGapHz: 700,      // user's s and sh must differ this much to calibrate
   band: { shMax: 0.30, tLo: 0.42, tHi: 0.85, sMin: 0.92 }, // position between user's sh (0) and s (1); native x ~0.65 [24]
@@ -135,7 +135,7 @@ export function decide(target, take, lips, cal) {
   if (!take || take.quality !== 'ok') {
     const why = { quiet: "I couldn't hear a clear hiss. Hold the phone closer (about 30 cm) and say it a bit louder.",
       clipped: 'It was too loud and distorted. Move the phone a little further away.',
-      nohiss: "I heard no hiss at the start. Start the word with a clear 'sss'-like sound." }[take && take.quality] || 'No sound recorded.';
+      nohiss: 'I heard no hiss at the start. Make sure the word starts with the hissy j / q / x sound, not straight into the "ee".' }[take && take.quality] || 'No sound recorded.';
     return { status: 'unsure', main: { text: 'Not sure: ' + why, tag: TAG.HEARD }, items: [{ text: 'Nothing was scored for this try.', tag: TAG.HEARD }], estimate: est, take };
   }
   // 1. aspiration (heard)
@@ -146,7 +146,7 @@ export function decide(target, take, lips, cal) {
       unsure.push('the puff of air'); items.push({ text: `Puff of air: not sure (${a.ms ?? '?'} ms of hiss before the vowel is in between).`, tag: TAG.HEARD });
     } else if (a.verdict === want) items.push({ text: S.aspirated ? 'Strong puff of air: good.' : 'No puff of air: good.', tag: TAG.HEARD });
     else {
-      const t = S.aspirated ? 'Add a strong puff of air: push air out hard before the "ee", like the ch in "cheese" said loudly.'
+      const t = S.aspirated ? 'Add a strong puff of air: let a long breathy hiss come out before the "ee", longer than the ch in "cheese" (a hand in front of your mouth should feel it).'
         : 'Less air: no puff. Go straight into the "ee", like the soft j inside "a jeep" (hand in front of your mouth should barely feel air).';
       fixes.push({ text: t, tag: TAG.HEARD }); items.push({ text: `It sounded like ${S.aspirated ? 'j (no puff)' : 'q (with a puff)'}.`, tag: TAG.HEARD });
     }
@@ -158,13 +158,17 @@ export function decide(target, take, lips, cal) {
   // 3. tongue place (estimated from your sound)
   const tp = take.cogFrames >= T.minCogFrames ? tonguePlace(take.cog, cal) : { verdict: 'unsure', why: 'too-short' };
   if (tp.verdict === 'target') {
-    est.tip = 'down'; est.body = 'high'; items.push({ text: 'Tongue: probably right (tip down, middle raised), based on the hiss.', tag: TAG.EST });
+    est.tip = 'down'; est.body = 'high'; items.push({ text: 'Tongue: probably right (tip down, front raised), based on the hiss.', tag: TAG.EST });
   } else if (tp.verdict === 'sh-like') {
     est.tip = 'up'; est.body = 'low';
-    fixes.push({ text: 'Put the tongue tip DOWN behind your bottom teeth and smile. It sounded like English "sh", so your tip was probably up.', tag: TAG.EST });
+    fixes.push({ text: est.lips === 'rounded'
+      ? 'Smile so your lips are spread, and keep the tongue tip DOWN behind your bottom teeth. It sounded like English "sh"; rounded lips (which the camera saw) make that sound.'
+      : 'Put the tongue tip DOWN behind your bottom teeth and smile. It sounded like English "sh", so your tip was probably up (or your lips were pushed forward).', tag: TAG.EST });
   } else if (tp.verdict === 's-like') {
     est.tip = 'forward'; est.body = 'low';
-    fixes.push({ text: 'Keep the tip down, but press the MIDDLE of your tongue up against the roof of your mouth. It sounded like "s", so the middle was probably too low.', tag: TAG.EST });
+    fixes.push({ text: target === 'x'
+      ? 'Keep the tip down, and raise the front of your tongue close to the roof of your mouth (close, not touching). It sounded like "s", so that part was probably too low.'
+      : 'Keep the tip down, and press the front of your tongue (just behind the tip) up against the roof, just behind the gum ridge. It sounded like "s", so that part was probably too low.', tag: TAG.EST });
   } else {
     const why = { 'no-calibration': 'no calibration with your own "see"/"she"', 'too-short': 'the hiss was too short to judge', 'no-hiss': 'no clear hiss', between: 'the sound was in between' }[tp.why] || 'weak signal';
     unsure.push('the tongue'); items.push({ text: `Tongue: not sure (${why}).`, tag: TAG.EST });

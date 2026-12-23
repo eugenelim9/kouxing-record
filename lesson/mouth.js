@@ -6,8 +6,8 @@
 // (about 62,56) up to (90,47) and back down; lower front teeth span y 84-96 at x 40-49; upper teeth end at y 80.
 const TONGUE = {
   rest: [136, 94, 114, 80, 90, 78, 68, 83, 51, 94],
-  down: [134, 84, 110, 61, 83, 55, 63, 71, 50, 93],     // x: tip low behind the bottom teeth, front close to the palate
-  touch: [134, 84, 108, 56, 81, 48.5, 62, 68, 50, 93],  // j, q: same, but the front presses the palate
+  down: [134, 86, 110, 63, 82, 55, 64, 63, 50, 93],     // x: tip low behind the bottom teeth, front close to the palate
+  touch: [134, 86, 110, 60, 82, 49, 64, 57, 50, 93],  // j, q: same, but the front presses the palate
   up: [137, 92, 118, 80, 95, 76, 74, 73, 60, 60],       // English sh-like: tip up at the gum ridge
   forward: [136, 93, 115, 79, 91, 75, 68, 76, 48, 82],  // s-like: tip forward at the teeth
 };
@@ -53,7 +53,7 @@ export function cutaway({ tip = 'down', contact = false, lips = 'spread', jaw = 
   // Where to put it: mark the tip, and for j/q the contact patch on the palate.
   const tx = now[8], ty = now[9] + dy;
   const marks = unknown || t < 0.95 ? '' :
-    (contact && tip === 'down' ? '<path d="M71,50.5 Q82,46.5 94,48" fill="none" stroke="#f9a825" stroke-width="4" stroke-linecap="round"/>' : '')
+    (contact && tip === 'down' ? '<path d="M64,54.5 Q72,50.5 84,47.5" fill="none" stroke="#f9a825" stroke-width="4" stroke-linecap="round"/>' : '')
     + `<circle cx="${f(tx)}" cy="${f(ty)}" r="3" fill="#f9a825" stroke="#7a4f00" stroke-width="0.8"/>`
     + `<text x="${f(tx + 8)}" y="${f(ty + 3)}" class="lbl">tip</text>`;
   return `<svg viewBox="0 0 175 150" class="cutaway" role="img" aria-label="${title || 'mouth side view'}">`
